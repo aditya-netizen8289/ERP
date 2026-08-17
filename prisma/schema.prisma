@@ -1,0 +1,434 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id        String     @id @default(uuid())
+  email     String     @unique
+  password  String
+  name      String
+  role      String     // "SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "EMPLOYEE"
+  status    String     @default("ACTIVE") // "ACTIVE", "INACTIVE"
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  auditLogs AuditLog[]
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  address   String?
+  phone     String?
+  email     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  employees Employee[]
+  customers Customer[]
+  suppliers Supplier[]
+  products  Product[]
+  invoices  Invoice[]
+  purchases Purchase[]
+  expenses  Expense[]
+  quotations Quotation[]
+}
+
+model Employee {
+  id               String            @id @default(uuid())
+  employeeId       String            @unique // e.g. "EMP-001"
+  name             String
+  email            String            @unique
+  phone            String
+  address          String?
+  photo            String?
+  dateOfJoining    DateTime
+  department       String
+  designation      String
+  salary           Float
+  bankDetails      String            // JSON stringified: { bankName, accountNo, ifsc, holderName }
+  emergencyContact String            // JSON stringified: { name, relation, phone }
+  status           String            @default("ACTIVE") // "ACTIVE", "INACTIVE", "RESIGNED", "ON_LEAVE"
+  branchId         String
+  branch           Branch            @relation(fields: [branchId], references: [id])
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  // Relations
+  attendance       Attendance[]
+  leaves           Leave[]
+  salaries         Salary[]
+  tasks            Task[]
+}
+
+model Attendance {
+  id           String   @id @default(uuid())
+  employeeId   String
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date         DateTime
+  checkIn      String?  // HH:MM
+  checkOut     String?  // HH:MM
+  workingHours Float    @default(0)
+  status       String   // "PRESENT", "ABSENT", "HALF_DAY", "LEAVE", "HOLIDAY"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([employeeId, date])
+}
+
+model Leave {
+  id          String   @id @default(uuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType   String   // "CASUAL", "SICK", "PAID", "UNPAID", "OTHER"
+  startDate   DateTime
+  endDate     DateTime
+  reason      String?
+  status      String   @default("PENDING") // "PENDING", "APPROVED", "REJECTED"
+  approvedBy  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Salary {
+  id                String          @id @default(uuid())
+  employeeId        String
+  employee          Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  month             Int
+  year              Int
+  basicSalary       Float
+  allowances        Float           @default(0)
+  bonus             Float           @default(0)
+  overtime          Float           @default(0)
+  commission        Float           @default(0)
+  deduction         Float           @default(0)
+  advanceDeduction  Float           @default(0)
+  loanDeduction     Float           @default(0)
+  leaveDeduction    Float           @default(0)
+  netSalary         Float
+  status            String          @default("PENDING") // "PAID", "PENDING", "PARTIALLY_PAID"
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  payments          SalaryPayment[]
+}
+
+model SalaryPayment {
+  id            String   @id @default(uuid())
+  salaryId      String
+  salary        Salary   @relation(fields: [salaryId], references: [id], onDelete: Cascade)
+  amountPaid    Float
+  paymentDate   DateTime @default(now())
+  paymentMethod String   // "CASH", "BANK_TRANSFER", "CHEQUE", etc.
+  referenceNo   String?
+  createdAt     DateTime @default(now())
+}
+
+model Customer {
+  id             String    @id @default(uuid())
+  customerId     String    @unique // e.g. "CUST-001"
+  name           String
+  companyName    String?
+  phone          String
+  email          String?
+  address        String?
+  taxNumber      String?   // GSTIN / VAT
+  openingBalance Float     @default(0)
+  creditLimit    Float     @default(0)
+  notes          String?
+  branchId       String
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  invoices       Invoice[]
+  quotations     Quotation[]
+}
+
+model Supplier {
+  id             String     @id @default(uuid())
+  supplierId     String     @unique // e.g. "SUPP-001"
+  name           String
+  companyName    String?
+  phone          String
+  email          String?
+  address        String?
+  taxNumber      String?
+  openingBalance Float      @default(0)
+  paymentTerms   String?    // e.g. "NET 30"
+  branchId       String
+  branch         Branch     @relation(fields: [branchId], references: [id])
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  purchases      Purchase[]
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  products  Product[]
+}
+
+model Product {
+  id               String                 @id @default(uuid())
+  sku              String                 @unique
+  name             String
+  categoryId       String
+  category         Category               @relation(fields: [categoryId], references: [id])
+  brand            String?
+  supplierId       String?
+  purchasePrice    Float
+  sellingPrice     Float
+  quantity         Int                    @default(0)
+  minStockLevel    Int                    @default(5)
+  tax              Float                  @default(0) // Percentage
+  unit             String                 @default("pcs")
+  barcode          String?
+  image            String?
+  description      String?
+  branchId         String
+  branch           Branch                 @relation(fields: [branchId], references: [id])
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  transactions     InventoryTransaction[]
+}
+
+model InventoryTransaction {
+  id          String   @id @default(uuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type        String   // "STOCK_IN", "STOCK_OUT", "ADJUSTMENT", "TRANSFER", "DAMAGE", "RETURN"
+  quantity    Int
+  date        DateTime @default(now())
+  referenceId String?  // e.g. InvoiceId or PurchaseId
+  notes       String?
+}
+
+model Invoice {
+  id            String           @id @default(uuid())
+  invoiceNumber String           @unique // e.g. "INV-1001"
+  date          DateTime
+  dueDate       DateTime
+  customerId    String
+  customer      Customer         @relation(fields: [customerId], references: [id])
+  subtotal      Float
+  tax           Float
+  discount      Float
+  total         Float
+  amountPaid    Float            @default(0)
+  balanceDue    Float
+  status        String           @default("DRAFT") // "PAID", "PARTIALLY_PAID", "UNPAID", "OVERDUE", "CANCELLED", "DRAFT"
+  paymentMethod String?
+  notes         String?
+  branchId      String
+  branch         Branch           @relation(fields: [branchId], references: [id])
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  items         InvoiceItem[]
+  payments      InvoicePayment[]
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productId   String
+  productName String
+  quantity    Int
+  unitPrice   Float
+  discount    Float   @default(0)
+  tax         Float   @default(0)
+  total       Float
+}
+
+model InvoicePayment {
+  id            String   @id @default(uuid())
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount        Float
+  date          DateTime @default(now())
+  paymentMethod String
+  referenceNo   String?
+  createdAt     DateTime @default(now())
+}
+
+model Quotation {
+  id              String          @id @default(uuid())
+  quotationNumber String          @unique // e.g. "QTN-1001"
+  customerId      String
+  date            DateTime
+  validUntil      DateTime
+  subtotal        Float
+  tax             Float
+  discount        Float
+  total           Float
+  status          String          @default("DRAFT") // "DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED"
+  notes           String?
+  branchId        String
+  branch          Branch          @relation(fields: [branchId], references: [id])
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  customer        Customer        @relation(fields: [customerId], references: [id])
+  items           QuotationItem[]
+}
+
+model QuotationItem {
+  id          String    @id @default(uuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  productId   String
+  productName String
+  quantity    Int
+  unitPrice   Float
+  discount    Float     @default(0)
+  tax         Float     @default(0)
+  total       Float
+}
+
+model Purchase {
+  id             String            @id @default(uuid())
+  purchaseNumber String            @unique // e.g. "PUR-1001"
+  supplierId     String
+  supplier       Supplier          @relation(fields: [supplierId], references: [id])
+  date           DateTime
+  subtotal       Float
+  tax            Float
+  discount       Float
+  total          Float
+  paidAmount     Float             @default(0)
+  balanceDue     Float
+  status         String            @default("DRAFT") // "DRAFT", "RECEIVED", "PARTIALLY_PAID", "PAID", "CANCELLED"
+  notes          String?
+  branchId       String
+  branch         Branch            @relation(fields: [branchId], references: [id])
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  items          PurchaseItem[]
+  payments       PurchasePayment[]
+}
+
+model PurchaseItem {
+  id            String   @id @default(uuid())
+  purchaseId    String
+  purchase      Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId     String
+  productName   String
+  quantity      Int
+  purchasePrice Float
+  discount      Float    @default(0)
+  tax           Float    @default(0)
+  total         Float
+}
+
+model PurchasePayment {
+  id            String   @id @default(uuid())
+  purchaseId    String
+  purchase      Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  amount        Float
+  date          DateTime @default(now())
+  paymentMethod String
+  referenceNo   String?
+  createdAt     DateTime @default(now())
+}
+
+model ExpenseCategory {
+  id       String    @id @default(uuid())
+  name     String    @unique // e.g. "Office Rent", "Electricity"
+  expenses Expense[]
+}
+
+model Expense {
+  id                 String          @id @default(uuid())
+  date               DateTime
+  categoryId         String
+  category           ExpenseCategory @relation(fields: [categoryId], references: [id])
+  amount             Float
+  paymentMethod      String
+  paidTo             String
+  description        String?
+  receiptAttachment  String?
+  branchId           String
+  branch             Branch          @relation(fields: [branchId], references: [id])
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+}
+
+model Task {
+  id                 String    @id @default(uuid())
+  title              String
+  description        String?
+  assignedEmployeeId String
+  assignedEmployee   Employee  @relation(fields: [assignedEmployeeId], references: [id], onDelete: Cascade)
+  priority           String    @default("MEDIUM") // "LOW", "MEDIUM", "HIGH", "URGENT"
+  startDate          DateTime
+  dueDate            DateTime
+  status             String    @default("PENDING") // "PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  message   String
+  type      String   // "LOW_STOCK", "INVOICE_OVERDUE", "LEAVE_REQUEST", "TASK_DUE", etc.
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Account {
+  id        String   @id @default(uuid())
+  name      String   @unique // "CASH", "BANK", "ACCOUNTS_RECEIVABLE", "ACCOUNTS_PAYABLE", etc.
+  type      String   // "ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"
+  balance   Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  ledgerEntries LedgerEntry[]
+}
+
+model LedgerEntry {
+  id          String   @id @default(uuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date        DateTime
+  type        String   // "DEBIT", "CREDIT"
+  amount      Float
+  referenceId String?  // e.g. InvoiceId, PurchaseId, ExpenseId
+  description String
+  createdAt   DateTime @default(now())
+}
+
+model CompanySettings {
+  id                String   @id @default(uuid())
+  name              String   @default("Apex Solutions")
+  logo              String?
+  address           String?
+  phone             String?
+  email             String?
+  website           String?
+  taxNumber         String?
+  invoicePrefix     String   @default("INV")
+  defaultTax        Float    @default(18) // 18% GST by default
+  defaultDiscount   Float    @default(0)
+  invoiceFooter     String?  @default("Thank you for your business!")
+  salaryCycle       String   @default("MONTHLY")
+  workingHours      Float    @default(8)
+  overtimeRules     String   @default("1.5") // Multiplier
+  lowStockThreshold Int      @default(5)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName  String   @default("System")
+  action    String   // e.g. "Admin created Invoice INV-1024"
+  module    String   // e.g. "BILLING", "CRM", "INVENTORY"
+  recordId  String?
+  createdAt DateTime @default(now())
+}
