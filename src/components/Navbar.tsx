@@ -1,196 +1,207 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useRouter, usePathname } from "next/navigation";
-import { Bell, Search, Building2, User, ChevronDown, Check, Loader2, Sparkles } from "lucide-react";
-import { getNotifications, markNotificationsAsRead } from "@/app/actions/erp";
-
-interface NotificationItem {
-  id: string;
-  message: string;
-  type: string;
-  read: boolean;
-  createdAt: string;
-}
-
-interface SearchResult {
-  id: string;
-  title: string;
-  subtitle: string;
-  type: string;
-  link: string;
-}
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Bell,
+  Search,
+  ChevronDown,
+  Building,
+  User,
+  Plus,
+  FileText,
+  Users,
+  Box,
+  ShoppingCart,
+  DollarSign,
+  UserPlus
+} from "lucide-react";
 
 export default function Navbar() {
   const router = useRouter();
-  const pathname = usePathname();
+  const [branches, setBranches] = useState<any[]>([]);
+  const [activeBranch, setActiveBranch] = useState<any | null>(null);
+  const [currentUser, setCurrentUser] = useState<any | null>(null);
 
-  // Branch Selection
-  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
-  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string } | null>(null);
-  const [showBranchDropdown, setShowBranchDropdown] = useState(false);
+  // Dropdowns
+  const [showBranchMenu, setShowBranchMenu] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showCreateMenu, setShowCreateMenu] = useState(false);
 
-  // Notifications
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
-
-  // Global Search
+  // Search Results
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<any | null>(null);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
 
-  const searchRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
-  const branchRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    async function loadNavbarData() {
+      try {
+        const branchRes = await fetch("/api/branches");
+        if (branchRes.ok) {
+          const list = await branchRes.json();
+          setBranches(list);
 
-  // Close dropdowns on click outside
+          const savedId = localStorage.getItem("erp_active_branch_id");
+          const defaultBranch = list.find((b: any) => b.id === savedId) || list[0];
+          setActiveBranch(defaultBranch);
+          if (defaultBranch) {
+            localStorage.setItem("erp_active_branch_id", defaultBranch.id);
+          }
+        }
+
+        const userRes = await fetch("/api/auth/me");
+        if (userRes.ok) {
+          const data = await userRes.json();
+          setCurrentUser(data.user);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    loadNavbarData();
+  }, []);
+
+  // Search autocomplete query
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchResults(null);
+      return;
+    }
+    const delay = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(searchQuery)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSearchResults(data);
+          setShowSearchDropdown(true);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }, 300);
+    return () => clearTimeout(delay);
+  }, [searchQuery]);
+
+  // Click outside listener for search dropdown
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
         setShowSearchDropdown(false);
-      }
-      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
-        setShowNotificationDropdown(false);
-      }
-      if (branchRef.current && !branchRef.current.contains(event.target as Node)) {
-        setShowBranchDropdown(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Fetch branches and notifications on mount
-  useEffect(() => {
-    async function loadInitialData() {
-      try {
-        // Load branches
-        const branchRes = await fetch("/api/branches");
-        if (branchRes.ok) {
-          const data = await branchRes.json();
-          setBranches(data);
-          
-          // Set active branch from localStorage or default to first
-          const savedBranchId = localStorage.getItem("erp_active_branch_id");
-          const savedBranch = data.find((b: any) => b.id === savedBranchId);
-          if (savedBranch) {
-            setActiveBranch(savedBranch);
-          } else if (data.length > 0) {
-            setActiveBranch(data[0]);
-            localStorage.setItem("erp_active_branch_id", data[0].id);
-          }
-        }
-
-        // Load notifications
-        const notifs = await getNotifications();
-        setNotifications(notifs.map((n: any) => ({
-          ...n,
-          createdAt: n.createdAt.toISOString()
-        })));
-        setUnreadCount(notifs.filter((n: any) => !n.read).length);
-      } catch (err) {
-        console.error("Failed to load initial navbar data:", err);
-      }
-    }
-    loadInitialData();
-  }, [pathname]);
-
-  // Handle branch switch
-  const handleBranchChange = (branch: { id: string; name: string }) => {
+  const switchBranch = (branch: any) => {
     setActiveBranch(branch);
     localStorage.setItem("erp_active_branch_id", branch.id);
-    setShowBranchDropdown(false);
-    // Reload path to refresh dashboard context
+    setShowBranchMenu(false);
+    window.location.reload();
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
     router.refresh();
   };
 
-  // Handle notifications read
-  const handleMarkNotificationsRead = async () => {
-    try {
-      await markNotificationsAsRead();
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-      setUnreadCount(0);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  // Global Search trigger
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      return;
-    }
-
-    const delayDebounceFn = setTimeout(async () => {
-      setIsSearching(true);
-      setShowSearchDropdown(true);
-      try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(searchQuery)}`);
-        if (res.ok) {
-          const data = await res.json();
-          setSearchResults(data);
-        }
-      } catch (error) {
-        console.error("Search error:", error);
-      } finally {
-        setIsSearching(false);
-      }
-    }, 300);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery]);
-
-  const selectSearchResult = (link: string) => {
-    setSearchQuery("");
-    setShowSearchDropdown(false);
-    router.push(link);
-  };
-
   return (
-    <header className="no-print h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 fixed right-0 top-0 left-0 z-20 md:left-64 md:left-[var(--sidebar-width)] transition-all">
-      {/* Global Search */}
-      <div ref={searchRef} className="relative w-full max-w-md hidden sm:block">
-        <div className="relative">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onFocus={() => setShowSearchDropdown(true)}
-            placeholder="Search customers, products, invoices, tasks..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-colors"
-          />
-          {isSearching && (
-            <Loader2 size={16} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-indigo-500" />
-          )}
-        </div>
+    <nav className="h-14 border-b border-slate-200 bg-white px-6 flex items-center justify-between sticky top-0 z-40 text-xs">
+      {/* Left: Active Branch selector */}
+      <div className="relative">
+        <button
+          onClick={() => setShowBranchMenu(!showBranchMenu)}
+          className="flex items-center gap-2 px-3 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors text-slate-700 font-semibold"
+        >
+          <Building size={14} className="text-slate-400" />
+          <span>{activeBranch ? activeBranch.name : "Select Branch"}</span>
+          <ChevronDown size={12} className="text-slate-400" />
+        </button>
 
-        {/* Search Results Dropdown */}
-        {showSearchDropdown && searchQuery.trim() && (
-          <div className="absolute top-12 left-0 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-80 overflow-y-auto z-50">
-            {searchResults.length === 0 ? (
-              <div className="p-4 text-center text-slate-400 text-sm">
-                No records found matching "{searchQuery}"
-              </div>
-            ) : (
-              <div className="p-2 space-y-1">
-                {searchResults.map((res) => (
-                  <button
-                    key={`${res.type}-${res.id}`}
-                    onClick={() => selectSearchResult(res.link)}
-                    className="w-full text-left p-3 rounded-lg hover:bg-slate-50 flex justify-between items-center transition-colors border-b border-slate-100 last:border-b-0"
+        {showBranchMenu && (
+          <div className="absolute left-0 mt-1 w-52 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50">
+            {branches.map((b) => (
+              <button
+                key={b.id}
+                onClick={() => switchBranch(b)}
+                className={`w-full text-left px-4 py-2 hover:bg-slate-50 block ${
+                  activeBranch?.id === b.id ? "font-bold text-indigo-600 bg-indigo-50/20" : "text-slate-700"
+                }`}
+              >
+                {b.name} ({b.city})
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Middle: Autocomplete Search bar */}
+      <div ref={searchContainerRef} className="relative w-full max-w-md mx-6 hidden md:block">
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          placeholder="Search anything (invoices, customers, staff)..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onFocus={() => setShowSearchDropdown(true)}
+          className="w-full pl-8 pr-4 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:bg-white transition-colors"
+        />
+
+        {showSearchDropdown && searchResults && (
+          <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-96 overflow-y-auto p-2 z-50 space-y-2">
+            {/* Invoices */}
+            {searchResults.invoices?.length > 0 && (
+              <div>
+                <span className="block text-[9px] font-bold text-slate-400 uppercase px-2 mb-1">Invoices</span>
+                {searchResults.invoices.map((inv: any) => (
+                  <Link
+                    key={inv.id}
+                    href={`/dashboard/billing?id=${inv.id}`}
+                    onClick={() => setShowSearchDropdown(false)}
+                    className="flex justify-between items-center px-3 py-1.5 hover:bg-slate-50 rounded-lg text-slate-700"
                   >
-                    <div>
-                      <span className="block text-sm font-semibold text-slate-800">{res.title}</span>
-                      <span className="block text-xs text-slate-400">{res.subtitle}</span>
-                    </div>
-                    <span className="text-xs uppercase bg-slate-100 text-slate-500 font-semibold px-2 py-1 rounded">
-                      {res.type}
-                    </span>
-                  </button>
+                    <span className="font-semibold">{inv.invoiceNumber}</span>
+                    <span className="text-slate-450">{inv.customerName} (₹{inv.total.toLocaleString()})</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            {/* Customers */}
+            {searchResults.customers?.length > 0 && (
+              <div className="border-t pt-2">
+                <span className="block text-[9px] font-bold text-slate-400 uppercase px-2 mb-1">CRM Customers</span>
+                {searchResults.customers.map((cust: any) => (
+                  <Link
+                    key={cust.id}
+                    href={`/dashboard/customers?id=${cust.id}`}
+                    onClick={() => setShowSearchDropdown(false)}
+                    className="flex justify-between items-center px-3 py-1.5 hover:bg-slate-50 rounded-lg text-slate-700"
+                  >
+                    <span className="font-semibold">{cust.name}</span>
+                    <span className="text-slate-450">{cust.companyName || cust.phone}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            {/* Employees */}
+            {searchResults.employees?.length > 0 && (
+              <div className="border-t pt-2">
+                <span className="block text-[9px] font-bold text-slate-400 uppercase px-2 mb-1">Employees / Staff</span>
+                {searchResults.employees.map((emp: any) => (
+                  <Link
+                    key={emp.id}
+                    href={`/dashboard/employees?id=${emp.id}`}
+                    onClick={() => setShowSearchDropdown(false)}
+                    className="flex justify-between items-center px-3 py-1.5 hover:bg-slate-50 rounded-lg text-slate-700"
+                  >
+                    <span className="font-semibold">{emp.name}</span>
+                    <span className="text-slate-450">{emp.designation} ({emp.department})</span>
+                  </Link>
                 ))}
               </div>
             )}
@@ -198,96 +209,107 @@ export default function Navbar() {
         )}
       </div>
 
-      {/* Right Controls */}
-      <div className="flex items-center gap-4 ml-auto">
-        {/* Branch Selector */}
-        {activeBranch && (
-          <div ref={branchRef} className="relative">
-            <button
-              onClick={() => setShowBranchDropdown(!showBranchDropdown)}
-              className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg border border-slate-200 text-slate-700 transition-colors"
-            >
-              <Building2 size={18} className="text-indigo-600" />
-              <span className="text-sm font-medium hidden md:inline truncate max-w-[120px]">{activeBranch.name}</span>
-              <ChevronDown size={14} className="text-slate-400" />
-            </button>
-
-            {showBranchDropdown && (
-              <div className="absolute top-12 right-0 bg-white border border-slate-200 rounded-lg shadow-lg w-52 py-1 z-50">
-                <span className="block px-3 py-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  Switch Branch
-                </span>
-                {branches.map((b) => (
-                  <button
-                    key={b.id}
-                    onClick={() => handleBranchChange(b)}
-                    className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
-                  >
-                    <span>{b.name}</span>
-                    {b.id === activeBranch.id && <Check size={14} className="text-indigo-600" />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Notifications Bell */}
-        <div ref={notifRef} className="relative">
+      {/* Right: + Create Dropdown, Notification icon & Profile */}
+      <div className="flex items-center gap-4">
+        {/* Permanent Quick Create Dropdown */}
+        <div className="relative">
           <button
-            onClick={() => setShowNotificationDropdown(!showNotificationDropdown)}
-            className="p-2 hover:bg-slate-50 rounded-lg text-slate-600 transition-colors border border-slate-200 relative"
+            onClick={() => setShowCreateMenu(!showCreateMenu)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-md shadow-indigo-100 transition-colors"
           >
-            <Bell size={18} />
-            {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full animate-pulse" />
-            )}
+            <Plus size={14} />
+            <span>Create</span>
+            <ChevronDown size={12} className="text-indigo-200" />
           </button>
 
-          {showNotificationDropdown && (
-            <div className="absolute top-12 right-0 bg-white border border-slate-200 rounded-xl shadow-xl w-80 max-h-96 overflow-y-auto py-2 z-50">
-              <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-800">Notifications</span>
-                {unreadCount > 0 && (
-                  <button
-                    onClick={handleMarkNotificationsRead}
-                    className="text-xs text-indigo-600 hover:underline font-medium"
-                  >
-                    Mark all read
-                  </button>
-                )}
-              </div>
-              <div className="divide-y divide-slate-100">
-                {notifications.length === 0 ? (
-                  <div className="p-4 text-center text-slate-400 text-xs">
-                    No new notifications.
-                  </div>
-                ) : (
-                  notifications.map((n) => (
-                    <div
-                      key={n.id}
-                      className={`p-3 text-xs leading-relaxed transition-colors ${
-                        !n.read ? "bg-indigo-50/40 text-slate-800" : "text-slate-500"
-                      }`}
-                    >
-                      <p>{n.message}</p>
-                      <span className="text-[10px] text-slate-400 mt-1 block">
-                        {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
+          {showCreateMenu && (
+            <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50 space-y-0.5">
+              <Link
+                href="/dashboard/billing/new"
+                onClick={() => setShowCreateMenu(false)}
+                className="flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg mx-1"
+              >
+                <FileText size={14} className="text-slate-400" />
+                <span>New Invoice</span>
+              </Link>
+              <Link
+                href="/dashboard/customers?action=new"
+                onClick={() => setShowCreateMenu(false)}
+                className="flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg mx-1"
+              >
+                <Users size={14} className="text-slate-400" />
+                <span>New Customer</span>
+              </Link>
+              <Link
+                href="/dashboard/inventory?action=new"
+                onClick={() => setShowCreateMenu(false)}
+                className="flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg mx-1"
+              >
+                <Box size={14} className="text-slate-400" />
+                <span>New Product</span>
+              </Link>
+              <Link
+                href="/dashboard/purchases?action=new"
+                onClick={() => setShowCreateMenu(false)}
+                className="flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg mx-1"
+              >
+                <ShoppingCart size={14} className="text-slate-400" />
+                <span>New Purchase PO</span>
+              </Link>
+              <Link
+                href="/dashboard/finance?action=new"
+                onClick={() => setShowCreateMenu(false)}
+                className="flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg mx-1"
+              >
+                <DollarSign size={14} className="text-slate-400" />
+                <span>Record Expense</span>
+              </Link>
+              <Link
+                href="/dashboard/employees?action=new"
+                onClick={() => setShowCreateMenu(false)}
+                className="flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg mx-1"
+              >
+                <UserPlus size={14} className="text-slate-400" />
+                <span>New Employee</span>
+              </Link>
             </div>
           )}
         </div>
 
-        {/* AI Portal Helper Badge */}
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded-full text-xs font-medium cursor-help" title="ERP AI Assistant active at the bottom right of dashboard.">
-          <Sparkles size={12} className="text-indigo-600 animate-pulse" />
-          <span>AI Active</span>
+        {/* Notifications */}
+        <button className="p-2 border border-slate-200 rounded-lg hover:bg-slate-50 relative transition-colors text-slate-650">
+          <Bell size={16} />
+          <span className="absolute top-1 right-1 w-2 h-2 bg-indigo-650 rounded-full" />
+        </button>
+
+        {/* Profile menu */}
+        <div className="relative">
+          <button
+            onClick={() => setShowProfileMenu(!showProfileMenu)}
+            className="flex items-center gap-2 p-1 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+          >
+            <div className="w-6 h-6 rounded-md bg-indigo-50 border border-indigo-150 flex items-center justify-center text-indigo-700 font-bold">
+              {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : <User size={12} />}
+            </div>
+            <ChevronDown size={12} className="text-slate-400" />
+          </button>
+
+          {showProfileMenu && (
+            <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50">
+              <div className="px-4 py-2 border-b border-slate-100">
+                <span className="block font-semibold text-slate-800">{currentUser?.name}</span>
+                <span className="block text-[10px] text-slate-400 uppercase mt-0.5">{currentUser?.role.replace("_", " ")}</span>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="w-full text-left px-4 py-2 hover:bg-rose-50 text-rose-600 font-semibold"
+              >
+                Log Out
+              </button>
+            </div>
+          )}
         </div>
       </div>
-    </header>
+    </nav>
   );
 }
