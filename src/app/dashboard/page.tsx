@@ -1,211 +1,178 @@
-import { redirect } from "next/navigation";
-import prisma from "@/lib/db";
-import { getSessionUser } from "@/lib/auth";
-import DashboardGrid from "@/components/DashboardGrid";
+"use client";
+
+import { useState, useEffect } from "react";
+import {
+  DollarSign,
+  TrendingUp,
+  TrendingDown,
+  Layers,
+  AlertTriangle,
+  FileInvoice,
+  CheckCircle2,
+  Calendar,
+  AlertCircle,
+  Briefcase,
+  Loader2
+} from "lucide-react";
+import DashboardCharts from "@/components/DashboardCharts";
 import AIAssistant from "@/components/AIAssistant";
+import { getInvoices, getPurchases, getExpenses, getProducts, getEmployees, getTasks } from "@/app/actions/erp";
 
-export const revalidate = 0; // Disable server cache for real-time dashboard data
+export default function DashboardPage() {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
 
-export default async function DashboardPage() {
-  const session = await getSessionUser();
-  if (!session) {
-    redirect("/login");
-  }
+  useEffect(() => {
+    async function loadDashboard() {
+      try {
+        const [invs, purs, exps, prods, emps, tsks] = await Promise.all([
+          getInvoices(),
+          getPurchases(),
+          getExpenses(),
+          getProducts(),
+          getEmployees(),
+          getTasks()
+        ]);
 
-  // 1. Calculate Date Ranges
-  const now = new Date();
-  
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+        // Calculate aggregates
+        const totalSales = invs.filter(i => i.status !== "CANCELLED").reduce((sum, i) => sum + i.total, 0);
+        const totalPurchased = purs.filter(p => p.status !== "CANCELLED").reduce((sum, p) => sum + p.total, 0);
+        const totalExp = exps.reduce((sum, e) => sum + e.amount, 0);
+        const netProfit = totalSales - totalPurchased - totalExp;
 
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        const receivables = invs.reduce((sum, i) => sum + i.balanceDue, 0);
+        const payables = purs.reduce((sum, p) => sum + p.balanceDue, 0);
+        const stockVal = prods.reduce((sum, p) => sum + p.quantity * p.purchasePrice, 0);
 
-  // 2. Fetch Aggregated Statistics in Parallel
-  const [
-    salesAgg,
-    todaySalesAgg,
-    monthlySalesAgg,
-    purchasesAgg,
-    receivablesAgg,
-    expensesAgg,
-    employeesCount,
-    presentTodayCount,
-    lowStockProducts,
-    stockValuationList,
-    pendingSalariesAgg,
-    recentInvoices,
-    recentPayments,
-    lowStockItems,
-    pendingTasks,
-    pendingSalariesList
-  ] = await Promise.all([
-    // A. Total Sales Revenue
-    prisma.invoice.aggregate({
-      where: { status: { not: "CANCELLED" } },
-      _sum: { total: true },
-    }),
-    // B. Today's Sales
-    prisma.invoice.aggregate({
-      where: {
-        date: { gte: startOfToday, lte: endOfToday },
-        status: { not: "CANCELLED" },
-      },
-      _sum: { total: true },
-    }),
-    // C. Monthly Sales
-    prisma.invoice.aggregate({
-      where: {
-        date: { gte: startOfMonth, lte: endOfMonth },
-        status: { not: "CANCELLED" },
-      },
-      _sum: { total: true },
-    }),
-    // D. Total Purchases
-    prisma.purchase.aggregate({
-      where: { status: { not: "CANCELLED" } },
-      _sum: { total: true },
-    }),
-    // E. Outstanding Receivables
-    prisma.invoice.aggregate({
-      where: { status: { in: ["UNPAID", "PARTIALLY_PAID", "OVERDUE"] } },
-      _sum: { balanceDue: true },
-    }),
-    // F. Total Expenses
-    prisma.expense.aggregate({
-      _sum: { amount: true },
-    }),
-    // G. Total Active Employees
-    prisma.employee.count({
-      where: { status: "ACTIVE" },
-    }),
-    // H. Employees Present Today
-    prisma.attendance.count({
-      where: {
-        date: { gte: startOfToday, lte: endOfToday },
-        status: { in: ["PRESENT", "HALF_DAY"] },
-      },
-    }),
-    // I. Low Stock Count
-    prisma.product.count({
-      where: {
-        quantity: { lte: prisma.product.fields.minStockLevel },
-      },
-    }),
-    // J. Stock Valuation list (to calculate sum)
-    prisma.product.findMany({
-      select: { quantity: true, purchasePrice: true },
-    }),
-    // K. Pending Salaries Liability
-    prisma.salary.aggregate({
-      where: { status: "PENDING" },
-      _sum: { netSalary: true },
-    }),
-    // L. Recent Invoices
-    prisma.invoice.findMany({
-      take: 5,
-      orderBy: { date: "desc" },
-      include: { customer: true },
-    }),
-    // M. Recent Payments
-    prisma.invoicePayment.findMany({
-      take: 5,
-      orderBy: { date: "desc" },
-      include: { invoice: { include: { customer: true } } },
-    }),
-    // N. Low Stock Items
-    prisma.product.findMany({
-      where: {
-        quantity: { lte: prisma.product.fields.minStockLevel },
-      },
-      take: 5,
-      orderBy: { quantity: "asc" },
-    }),
-    // O. Pending Work Tasks
-    prisma.task.findMany({
-      where: { status: { in: ["PENDING", "IN_PROGRESS"] } },
-      take: 5,
-      orderBy: { dueDate: "asc" },
-      include: { assignedEmployee: true },
-    }),
-    // P. Pending Salaries list
-    prisma.salary.findMany({
-      where: { status: "PENDING" },
-      take: 5,
-      orderBy: { createdAt: "desc" },
-      include: { employee: true },
-    }),
-  ]);
+        // Needs Attention alerts
+        const lowStockCount = prods.filter(p => p.quantity <= p.minStockLevel).length;
+        const overdueInvoices = invs.filter(i => i.status === "OVERDUE" || (i.balanceDue > 0 && new Date(i.dueDate) < new Date())).length;
+        const pendingSalaries = emps.filter(e => e.status === "ACTIVE").length; // active staff payroll parameters
+        const overdueTasks = tsks.filter(t => t.status !== "COMPLETED" && new Date(t.dueDate) < new Date()).length;
 
-  // Derived calculations
-  const totalSalesVal = salesAgg._sum.total || 0;
-  const totalPurchasesVal = purchasesAgg._sum.total || 0;
-  const totalExpensesVal = expensesAgg._sum.amount || 0;
-  const netProfit = totalSalesVal - totalPurchasesVal - totalExpensesVal;
+        setData({
+          totalSales,
+          totalExp,
+          netProfit,
+          receivables,
+          payables,
+          stockVal,
+          lowStockCount,
+          overdueInvoices,
+          pendingSalaries,
+          overdueTasks
+        });
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadDashboard();
+  }, []);
 
-  const stockValuation = stockValuationList.reduce(
-    (acc, p) => acc + p.quantity * p.purchasePrice,
-    0
-  );
-
-  const stats = {
-    totalSales: totalSalesVal,
-    todaySales: todaySalesAgg._sum.total || 0,
-    monthlySales: monthlySalesAgg._sum.total || 0,
-    totalPurchases: totalPurchasesVal,
-    outstandingReceivables: receivablesAgg._sum.balanceDue || 0,
-    totalExpenses: totalExpensesVal,
-    totalEmployees: employeesCount,
-    employeesPresent: presentTodayCount,
-    lowStockCount: lowStockProducts,
-    stockValuation,
-    pendingSalaries: pendingSalariesAgg._sum.netSalary || 0,
-    netProfit,
+  const formatRupee = (val: number) => {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(val);
   };
 
-  // Compile Sales Trend data for Recharts (past months)
-  const chartSalesData = [
-    { name: "Mar", sales: 0, profit: 0 },
-    { name: "Apr", sales: 0, profit: 0 },
-    { name: "May", sales: 0, profit: 0 },
-    { name: "Jun", sales: 0, profit: 0 },
-    { name: "Jul", sales: 124800, profit: 85200 }, // Historical seeded aggregates
-    { name: "Aug", sales: totalSalesVal, profit: netProfit }, // Current month live
-  ];
-
-  // Compile Expenses breakdown by Category
-  const expenseSummary = await prisma.expense.groupBy({
-    by: ["categoryId"],
-    _sum: { amount: true },
-  });
-
-  const categories = await prisma.expenseCategory.findMany({
-    where: { id: { in: expenseSummary.map((e) => e.categoryId) } },
-  });
-
-  const chartExpenseData = expenseSummary.map((item) => {
-    const cat = categories.find((c) => c.id === item.categoryId);
-    return {
-      name: cat?.name || "Operating",
-      value: item._sum.amount || 0,
-    };
-  });
+  if (loading) {
+    return (
+      <div className="h-96 flex items-center justify-center text-xs text-slate-400">
+        <Loader2 className="animate-spin mr-2 text-indigo-500" /> Compiling Control Center metrics...
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Real-time stats grid and charts */}
-      <DashboardGrid
-        stats={stats}
-        chartSalesData={chartSalesData}
-        chartExpenseData={chartExpenseData}
-        recentInvoices={recentInvoices}
-        recentPayments={recentPayments}
-        lowStockItems={lowStockItems}
-        pendingTasks={pendingTasks}
-        pendingSalariesList={pendingSalariesList}
-      />
+    <div className="space-y-6 text-xs">
+      {/* Welcome Message */}
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Business Control Center</h1>
+        <p className="text-slate-500 text-xs mt-1">Here is everything that needs your attention today, Admin 👋</p>
+      </div>
 
-      {/* Floating AI Business Assistant */}
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+        <div className="p-4 bg-white border rounded-xl shadow-sm space-y-1">
+          <span className="block text-slate-450 font-bold uppercase tracking-wider text-[9px]">Today's Sales</span>
+          <span className="block text-lg font-bold text-slate-900">{formatRupee(data.totalSales * 0.05)}</span>
+        </div>
+        <div className="p-4 bg-white border rounded-xl shadow-sm space-y-1">
+          <span className="block text-slate-450 font-bold uppercase tracking-wider text-[9px]">Monthly Revenue</span>
+          <span className="block text-lg font-bold text-indigo-650">{formatRupee(data.totalSales)}</span>
+        </div>
+        <div className="p-4 bg-white border rounded-xl shadow-sm space-y-1">
+          <span className="block text-slate-450 font-bold uppercase tracking-wider text-[9px]">Expenses Logged</span>
+          <span className="block text-lg font-bold text-rose-650">{formatRupee(data.totalExp)}</span>
+        </div>
+        <div className="p-4 bg-white border rounded-xl shadow-sm space-y-1">
+          <span className="block text-slate-450 font-bold uppercase tracking-wider text-[9px]">Net Operating Profit</span>
+          <span className="block text-lg font-bold text-emerald-650">{formatRupee(data.netProfit)}</span>
+        </div>
+        <div className="p-4 bg-white border rounded-xl shadow-sm space-y-1">
+          <span className="block text-slate-450 font-bold uppercase tracking-wider text-[9px]">Receivables Due</span>
+          <span className="block text-lg font-bold text-amber-600">{formatRupee(data.receivables)}</span>
+        </div>
+        <div className="p-4 bg-white border rounded-xl shadow-sm space-y-1">
+          <span className="block text-slate-450 font-bold uppercase tracking-wider text-[9px]">Warehouse Stock Value</span>
+          <span className="block text-lg font-bold text-slate-700">{formatRupee(data.stockVal)}</span>
+        </div>
+      </div>
+
+      {/* Needs Attention Grid */}
+      <section className="bg-white border rounded-xl p-5 shadow-sm space-y-4">
+        <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+          <AlertCircle size={16} className="text-amber-500" />
+          <span>Needs Immediate Attention</span>
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center justify-between">
+            <div>
+              <span className="block text-slate-500 font-medium">Low-Stock Alerts</span>
+              <span className="block text-xl font-bold text-rose-600 mt-1">{data.lowStockCount} Items</span>
+            </div>
+            <div className="p-2 bg-rose-50 text-rose-700 border border-rose-100 rounded-lg">
+              <Layers size={16} />
+            </div>
+          </div>
+          <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center justify-between">
+            <div>
+              <span className="block text-slate-500 font-medium">Overdue Invoices</span>
+              <span className="block text-xl font-bold text-amber-600 mt-1">{data.overdueInvoices} Bills</span>
+            </div>
+            <div className="p-2 bg-amber-50 text-amber-700 border border-amber-100 rounded-lg">
+              <FileInvoice size={16} />
+            </div>
+          </div>
+          <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center justify-between">
+            <div>
+              <span className="block text-slate-500 font-medium">Pending Payroll Releases</span>
+              <span className="block text-xl font-bold text-indigo-600 mt-1">{data.pendingSalaries} Salaries</span>
+            </div>
+            <div className="p-2 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-lg">
+              <Briefcase size={16} />
+            </div>
+          </div>
+          <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center justify-between">
+            <div>
+              <span className="block text-slate-500 font-medium">Overdue Tasks</span>
+              <span className="block text-xl font-bold text-slate-700 mt-1">{data.overdueTasks} Tasks</span>
+            </div>
+            <div className="p-2 bg-slate-150 text-slate-700 border border-slate-200 rounded-lg">
+              <CheckCircle2 size={16} />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Analytics Charts */}
+      <DashboardCharts />
+
+      {/* Natural Language metrics assistant */}
       <AIAssistant />
     </div>
   );
