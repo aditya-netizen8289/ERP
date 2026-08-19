@@ -2,174 +2,208 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, Loader2, ShieldCheck, Sparkles } from "lucide-react";
+import { ShieldCheck, Briefcase, TrendingUp, Sparkles, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !password) {
-      setError("Please fill in all fields.");
-      return;
-    }
-
+  const handleLogin = async (e?: React.FormEvent, customEmail?: string, customPassword?: string) => {
+    if (e) e.preventDefault();
     setError("");
     setLoading(true);
+
+    const submitEmail = customEmail || email;
+    const submitPassword = customPassword || password;
 
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: submitEmail, password: submitPassword }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Authentication failed.");
-      } else {
-        router.refresh();
-        router.push("/dashboard");
+        throw new Error(data.error || "Login failed");
       }
-    } catch (err) {
-      setError("Unable to connect to the server.");
-    } finally {
+
+      router.push("/dashboard");
+      router.refresh();
+    } catch (err: any) {
+      setError(err.message || "Something went wrong.");
       setLoading(false);
     }
   };
 
-  // Demo accounts helper
-  const handleQuickFill = (demoEmail: string, demoPass: string) => {
+  const triggerDemo = async (role: string) => {
+    let demoEmail = "";
+    let demoPass = "";
+
+    if (role === "SUPER_ADMIN") {
+      demoEmail = "admin@apex.com";
+      demoPass = "admin123";
+    } else if (role === "MANAGER") {
+      demoEmail = "manager@apex.com";
+      demoPass = "manager123";
+    } else if (role === "ACCOUNTANT") {
+      demoEmail = "accountant@apex.com";
+      demoPass = "accountant123";
+    } else if (role === "EMPLOYEE") {
+      demoEmail = "employee@apex.com";
+      demoPass = "employee123";
+    }
+
     setEmail(demoEmail);
     setPassword(demoPass);
-    setError("");
+    await handleLogin(undefined, demoEmail, demoPass);
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8 bg-white p-8 sm:p-10 rounded-2xl shadow-xl border border-slate-100 transition-all">
-        <div>
-          <div className="mx-auto h-12 w-12 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-200">
-            <ShieldCheck size={28} />
+    <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-slate-50 font-sans text-xs">
+      {/* Left Column: Premium Branding & Value Prop */}
+      <section className="hidden lg:flex lg:col-span-7 bg-indigo-950 text-white p-12 flex-col justify-between relative overflow-hidden">
+        {/* Subtle mesh background decoration */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,#4f46e5,transparent_55%)] opacity-40" />
+        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-indigo-650 rounded-full blur-3xl opacity-20" />
+
+        <header className="z-10 flex items-center gap-2">
+          <div className="p-2 bg-indigo-600 rounded-xl">
+            <ShieldCheck size={20} className="text-white" />
           </div>
-          <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-slate-900">
-            Apex ERP Software
-          </h2>
-          <p className="mt-2 text-center text-sm text-slate-500">
-            Office Management & Business Accounting Hub
+          <span className="font-bold text-lg tracking-tight">Apex ERP</span>
+        </header>
+
+        <div className="z-10 max-w-md my-auto space-y-6">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-900/50 border border-indigo-800 text-[10px] font-bold text-indigo-300 uppercase tracking-wider">
+            <Sparkles size={10} /> Commercial Suite
+          </span>
+          <h1 className="text-3xl font-extrabold tracking-tight leading-tight">
+            Run Your Entire Business From One Place
+          </h1>
+          <p className="text-indigo-200 text-sm leading-relaxed">
+            Unify billing, inventory management, double-entry ledgers, staff payroll, and real-time P&L analytics under one centralized platform.
           </p>
+
+          <div className="grid grid-cols-2 gap-4 pt-4 border-t border-indigo-900">
+            <div>
+              <span className="block text-indigo-400 font-bold uppercase tracking-wider text-[10px]">Sales & Accounting</span>
+              <span className="text-slate-200 text-[11px] mt-1 block">Invoices • Ledgers • P&L</span>
+            </div>
+            <div>
+              <span className="block text-indigo-400 font-bold uppercase tracking-wider text-[10px]">Operations & HR</span>
+              <span className="text-slate-200 text-[11px] mt-1 block">Inventory • Payroll • Tasks</span>
+            </div>
+          </div>
         </div>
 
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+        <footer className="z-10 text-[10px] text-indigo-400">
+          © {new Date().getFullYear()} Apex Solutions Pvt Ltd. All rights reserved.
+        </footer>
+      </section>
+
+      {/* Right Column: Clean Login Card & Try Demo */}
+      <section className="flex lg:col-span-5 items-center justify-center p-6 sm:p-12 bg-white">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="space-y-2">
+            <h2 className="text-xl font-bold text-slate-900">Sign in to your workspace</h2>
+            <p className="text-slate-500">Enter your credentials to manage your dashboard</p>
+          </div>
+
           {error && (
-            <div className="bg-rose-50 border border-rose-100 text-rose-700 text-sm p-3 rounded-lg flex items-center">
-              <span>{error}</span>
+            <div className="p-3 bg-rose-50 border border-rose-100 text-rose-700 rounded-lg font-medium">
+              {error}
             </div>
           )}
 
-          <div className="space-y-4">
+          <form onSubmit={(e) => handleLogin(e)} className="space-y-4">
             <div>
-              <label htmlFor="email" className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Email Address
-              </label>
-              <div className="mt-1 relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
-                  <Mail size={18} />
-                </span>
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="pl-10 block w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
-                  placeholder="name@company.com"
-                  required
-                />
-              </div>
+              <label htmlFor="login-email" className="block font-semibold text-slate-655">Corporate Email</label>
+              <input
+                id="login-email"
+                type="email"
+                placeholder="e.g. manager@apex.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full mt-1 px-3 py-2.5 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-indigo-500 transition-colors"
+                required
+              />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Password
-              </label>
-              <div className="mt-1 relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
-                  <Lock size={18} />
-                </span>
-                <input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="pl-10 block w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
-                  placeholder="••••••••"
-                  required
-                />
+              <div className="flex justify-between items-center">
+                <label htmlFor="login-pass" className="block font-semibold text-slate-655">Password</label>
+                <a href="#" className="text-indigo-650 hover:underline text-[10px] font-semibold">Forgot password?</a>
               </div>
+              <input
+                id="login-pass"
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full mt-1 px-3 py-2.5 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-indigo-500 transition-colors"
+                required
+              />
             </div>
-          </div>
 
-          <div>
+            <div className="flex items-center gap-2">
+              <input id="remember" type="checkbox" className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 border-slate-300" />
+              <label htmlFor="remember" className="text-slate-500 select-none">Remember this device</label>
+            </div>
+
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-indigo-100"
+              className="w-full flex justify-center items-center py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-md shadow-indigo-100 disabled:opacity-50 transition-colors"
             >
-              {loading ? (
-                <Loader2 size={18} className="animate-spin text-white" />
-              ) : (
-                "Log In to Dashboard"
-              )}
+              {loading ? <Loader2 className="animate-spin mr-1.5" size={14} /> : null}
+              <span>Sign In</span>
             </button>
-          </div>
-        </form>
+          </form>
 
-        {/* Quick Fill Demo Section */}
-        <div className="mt-8 border-t border-slate-100 pt-6">
-          <div className="flex items-center gap-1.5 justify-center mb-4 text-xs font-medium text-indigo-700 bg-indigo-50/50 py-1.5 px-3 rounded-full w-fit mx-auto border border-indigo-100">
-            <Sparkles size={12} className="animate-pulse" />
-            <span>Select Role for Quick Evaluation</span>
-          </div>
+          {/* Try Demo Mode Section */}
+          <div className="pt-6 border-t border-slate-100 space-y-3">
+            <div>
+              <h4 className="font-bold text-slate-700 text-[11px] uppercase tracking-wider">Explore Demo Env</h4>
+              <p className="text-slate-400 text-[10px]">Select a role below to automatically log in and evaluate sandbox datasets:</p>
+            </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              onClick={() => handleQuickFill("admin@apex.com", "admin123")}
-              className="p-2 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 text-left transition-colors flex flex-col"
-            >
-              <span className="font-semibold text-slate-800">Super Admin</span>
-              <span className="text-[10px] text-slate-400">admin@apex.com</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickFill("manager@apex.com", "manager123")}
-              className="p-2 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 text-left transition-colors flex flex-col"
-            >
-              <span className="font-semibold text-slate-800">Admin Manager</span>
-              <span className="text-[10px] text-slate-400">manager@apex.com</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickFill("accountant@apex.com", "accountant123")}
-              className="p-2 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 text-left transition-colors flex flex-col"
-            >
-              <span className="font-semibold text-slate-800">Accountant</span>
-              <span className="text-[10px] text-slate-400">accountant@apex.com</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickFill("employee@apex.com", "employee123")}
-              className="p-2 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 text-left transition-colors flex flex-col"
-            >
-              <span className="font-semibold text-slate-800">Employee</span>
-              <span className="text-[10px] text-slate-400">employee@apex.com</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => triggerDemo("SUPER_ADMIN")}
+                className="flex items-center justify-center gap-1 py-2 px-3 border border-slate-200 rounded-lg bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-700 font-semibold text-[10px] transition-all"
+              >
+                👑 Super Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerDemo("MANAGER")}
+                className="flex items-center justify-center gap-1 py-2 px-3 border border-slate-200 rounded-lg bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-700 font-semibold text-[10px] transition-all"
+              >
+                🧑‍💼 Manager
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerDemo("ACCOUNTANT")}
+                className="flex items-center justify-center gap-1 py-2 px-3 border border-slate-200 rounded-lg bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-700 font-semibold text-[10px] transition-all"
+              >
+                💰 Accountant
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerDemo("EMPLOYEE")}
+                className="flex items-center justify-center gap-1 py-2 px-3 border border-slate-200 rounded-lg bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-700 font-semibold text-[10px] transition-all"
+              >
+                👨‍🔧 Employee
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
